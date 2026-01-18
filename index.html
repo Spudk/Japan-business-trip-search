@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>KR → JP Search Pro (Japan)</title>
+  <style>
+    :root { --primary: #222; --accent: #db4437; /* Google Red */ --bg: #f7f7f7; --card-bg: #fff; --border: #eee; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: var(--bg); padding: 12px; max-width: 600px; margin: 0 auto; color: #333; -webkit-tap-highlight-color: transparent; }
+    
+    /* 레이아웃 & 유틸 */
+    .row { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+    .w-full { width: 100%; }
+    .flex-1 { flex: 1; }
+    .text-sm { font-size: 13px; color: #666; }
+    
+    /* 입력창 그룹 */
+    .input-group { background: var(--card-bg); border-radius: 12px; padding: 4px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); display: flex; align-items: center; }
+    .input-group input { border: none; background: transparent; padding: 12px; font-size: 16px; width: 100%; outline: none; }
+    .input-group button.icon-btn { background: none; border: none; padding: 10px; cursor: pointer; color: var(--accent); font-weight: 600; font-size: 14px; min-width: 50px; }
+    
+    /* 셀렉트 & 옵션 행 */
+    select { background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px; font-size: 14px; outline: none; width: 100%; }
+    
+    /* 메인 액션 버튼 */
+    .action-btns { display: grid; grid-template-columns: 2fr 1.5fr; gap: 8px; margin-bottom: 16px; }
+    .btn { border: none; padding: 12px; border-radius: 10px; font-size: 15px; font-weight: 600; cursor: pointer; transition: opacity 0.2s; display: flex; align-items: center; justify-content: center; gap: 6px; }
+    .btn:active { opacity: 0.7; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-app { background: var(--accent); color: #fff; }
+
+    /* 히스토리 & 칩 */
+    .history-area { overflow-x: auto; white-space: nowrap; padding-bottom: 8px; margin-bottom: 8px; -webkit-overflow-scrolling: touch; }
+    .chip { display: inline-block; background: #e0e0e0; padding: 4px 10px; border-radius: 16px; font-size: 12px; margin-right: 6px; color: #444; cursor: pointer; }
+    
+    /* 탭 네비게이션 */
+    .tabs { display: flex; background: #fff; border-radius: 12px; padding: 4px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+    .tab { flex: 1; text-align: center; padding: 8px 0; font-size: 14px; color: #888; cursor: pointer; border-radius: 8px; font-weight: 500; }
+    .tab.active { background: #eee; color: #222; font-weight: 700; }
+
+    /* 버튼 그리드 패널 */
+    .panel { display: none; background: #fff; border-radius: 14px; padding: 12px; }
+    .panel.show { display: block; animation: fadeIn 0.2s; }
+    .grid-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+    .grid-btns button { background: #f5f5f7; border: 1px solid #eee; padding: 8px 12px; border-radius: 8px; font-size: 14px; cursor: pointer; color: #333; }
+    .grid-btns button:active { background: #ddd; }
+    
+    /* 성인/유흥 전용 스타일 */
+    .panel.adult button { border-color: #ffdce0; background: #fff5f6; color: #d63346; }
+
+    /* 설정/토글 영역 */
+    .settings { margin-top: 20px; border-top: 1px solid #ddd; padding-top: 12px; }
+    .toggle-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 14px; }
+    
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+  </style>
+</head>
+<body>
+
+  <div class="input-group" style="margin-bottom: 10px;">
+    <input id="q" placeholder="검색어 (예: 라멘, 스시, 이자카야)" autocomplete="off" />
+    <button class="icon-btn" onclick="copyJpOnly()" title="일본어만 복사">복사</button>
+    <button class="icon-btn" onclick="clearInput()" style="color:#999; min-width:30px;">X</button>
+  </div>
+
+  <div class="history-area" id="historyBox"></div>
+
+  <div class="row">
+    <select id="engine" class="flex-1">
+      <option value="google">Google Maps (지도/기본)</option>
+      <option value="tabelog">Tabelog (맛집 랭킹)</option>
+      <option value="yahoo">Yahoo! JAPAN (로컬웹)</option>
+      <option value="google_web">Google 웹검색</option>
+    </select>
+    <select id="city" class="flex-1"></select>
+  </div>
+
+  <div class="action-btns">
+    <button class="btn btn-primary" onclick="go('web')">
+      <span>🌐 웹 검색</span>
+    </button>
+    <button class="btn btn-app" onclick="go('app')">
+      <span>📱 앱 실행</span>
+    </button>
+  </div>
+
+  <div class="tabs">
+    <div class="tab active" onclick="switchTab('food', this)">음식/맛집</div>
+    <div class="tab" onclick="switchTab('life', this)">생활/쇼핑</div>
+    <div class="tab" onclick="switchTab('wellness', this)">웰니스</div>
+    <div class="tab" onclick="switchTab('night', this)" style="color:#d63346;">유흥/밤</div>
+  </div>
+
+  <div id="panel-food" class="panel show">
+    <div class="grid-btns">
+      <button onclick="quick('라멘')">라멘</button>
+      <button onclick="quick('스시')">스시(초밥)</button>
+      <button onclick="quick('야키니쿠')">야키니쿠(고기)</button>
+      <button onclick="quick('이자카야')">이자카야</button>
+      <button onclick="quick('야키토리')">야키토리(꼬치)</button>
+      <button onclick="quick('우동')">우동</button>
+      <button onclick="quick('돈카츠')">돈카츠</button>
+      <button onclick="quick('카레')">카레</button>
+      <button onclick="quick('오코노미야키')">오코노미야키</button>
+      <button onclick="quick('카페')">카페</button>
+      <button onclick="quick('디저트')">디저트</button>
+      <button onclick="quick('노미호다이')">노미호다이(무제한)</button>
+    </div>
+  </div>
+
+  <div id="panel-life" class="panel">
+    <div class="grid-btns">
+      <button onclick="quick('편의점')">편의점</button>
+      <button onclick="quick('드럭스토어')">드럭스토어</button>
+      <button onclick="quick('돈키호테')">돈키호테</button>
+      <button onclick="quick('백화점')">백화점</button>
+      <button onclick="quick('역')">전철역</button>
+      <button onclick="quick('호텔')">호텔</button>
+      <button onclick="quick('코인락커')">코인락커</button>
+      <button onclick="quick('흡연소')">흡연소</button>
+      <button onclick="quick('병원')">병원</button>
+      <button onclick="quick('약국')">약국(처방)</button>
+    </div>
+  </div>
+
+  <div id="panel-wellness" class="panel">
+    <div class="grid-btns">
+      <button onclick="quick('온천')">온천</button>
+      <button onclick="quick('센토')">센토(목욕탕)</button>
+      <button onclick="quick('사우나')">사우나</button>
+      <button onclick="quick('마사지')">마사지</button>
+      <button onclick="quick('발마사지')">발마사지</button>
+      <button onclick="quick('스파')">SPA</button>
+      <button onclick="quick('헬스장')">헬스장(GYM)</button>
+    </div>
+  </div>
+
+  <div id="panel-night" class="panel adult">
+    <div class="text-sm" style="margin-bottom:8px;">⚠️ 일본 현지 유흥/밤문화 키워드</div>
+    <div class="grid-btns">
+      <button onclick="quick('캬바쿠라')">캬바쿠라</button>
+      <button onclick="quick('걸즈바')">걸즈바</button>
+      <button onclick="quick('스낵바')">스낵바</button>
+      <button onclick="quick('소프')">소프랜드</button>
+      <button onclick="quick('데리헤루')">출장마사지(데리)</button>
+      <button onclick="quick('헤루스')">패션헬스</button>
+      <button onclick="quick('토비타')">토비타신치</button>
+      <button onclick="quick('메이드카페')">메이드카페</button>
+      <button onclick="quick('파칭코')">파칭코</button>
+      <button onclick="quick('러브호텔')">러브호텔</button>
+    </div>
+  </div>
+
+  <div class="settings">
+    <div class="toggle-row">
+      <span>📍 내 위치 주변 (구글 지도 최적화)</span>
+      <input type="checkbox" id="chkNearby" checked />
+    </div>
+    
+    <details>
+      <summary style="cursor:pointer; color:#666; font-size:14px; margin-top:8px;">커스텀 단어장 열기</summary>
+      <div style="margin-top:10px; background:#f9f9f9; padding:8px; border-radius:8px;">
+        <div class="row">
+          <input id="customKo" placeholder="한국어 (예: 규동)" style="border:1px solid #ddd; padding:6px; width:40%; border-radius:6px;">
+          <input id="customJp" placeholder="일본어 (예: 牛丼)" style="border:1px solid #ddd; padding:6px; width:40%; border-radius:6px;">
+          <button onclick="saveCustom()" style="padding:6px 10px; background:#333; color:#fff; border:none; border-radius:6px;">저장</button>
+        </div>
+        <div class="row">
+            <button onclick="clearCustom()" style="width:100%; padding:6px; background:#fff; border:1px solid #ddd; border-radius:6px;">단어장 초기화</button>
+        </div>
+        <div id="customHint" class="text-sm"></div>
+      </div>
+    </details>
+    
+    <div class="text-sm" style="margin-top:12px; color:#888;">
+      v1.0 JP | Google Maps & Tabelog | App Link
+    </div>
+  </div>
+
+<script>
+  // ===================== 데이터 & 설정 =====================
+  const cities = [
+    { ko:"도시선택", jp:"" },
+    { ko:"도쿄", jp:"東京" },
+    { ko:"오사카", jp:"大阪" },
+    { ko:"후쿠오카", jp:"福岡" },
+    { ko:"삿포로", jp:"札幌" },
+    { ko:"오키나와(나하)", jp:"那覇" },
+    { ko:"교토", jp:"京都" },
+    { ko:"나고야", jp:"名古屋" },
+    { ko:"요코하마", jp:"横浜" },
+    { ko:"고베", jp:"神戸" }
+  ];
+
+  const dict = [
+    // [음식]
+    { ko:"라멘", jp:"ラーメン" }, { ko:"스시", jp:"寿司" },
+    { ko:"초밥", jp:"寿司" }, { ko:"야키니쿠", jp:"焼肉" },
+    { ko:"이자카야", jp:"居酒屋" }, { ko:"야키토리", jp:"焼き鳥" },
+    { ko:"우동", jp:"うどん" }, { ko:"소바", jp:"そば" },
+    { ko:"돈카츠", jp:"とんかつ" }, { ko:"카레", jp:"カレー" },
+    { ko:"오코노미야키", jp:"お好み焼き" }, { ko:"타코야키", jp:"たこ焼き" },
+    { ko:"카페", jp:"カフェ" }, { ko:"디저트", jp:"スイーツ" },
+    { ko:"노미호다이", jp:"飲み放題" }, { ko:"타베호다이", jp:"食べ放題" },
+
+    // [생활/쇼핑]
+    { ko:"편의점", jp:"コンビニ" }, { ko:"드럭스토어", jp:"ドラッグストア" },
+    { ko:"돈키호테", jp:"ドン・キホーテ" }, { ko:"백화점", jp:"百貨店" },
+    { ko:"역", jp:"駅" }, { ko:"호텔", jp:"ホテル" },
+    { ko:"코인락커", jp:"コインロッカー" }, { ko:"흡연소", jp:"喫煙所" },
+    { ko:"병원", jp:"病院" }, { ko:"약국", jp:"薬局" },
+
+    // [웰니스]
+    { ko:"온천", jp:"温泉" }, { ko:"센토", jp:"銭湯" },
+    { ko:"목욕탕", jp:"銭湯" }, { ko:"사우나", jp:"サウ나" },
+    { ko:"마사지", jp:"マッサージ" }, { ko:"발마사지", jp:"足つぼ" },
+    { ko:"스파", jp:"スパ" }, { ko:"헬스장", jp:"ジム" },
+
+    // [유흥/밤문화]
+    { ko:"캬바쿠라", jp:"キャバクラ" }, { ko:"걸즈바", jp:"ガールズバー" },
+    { ko:"스낵바", jp:"スナック" }, { ko:"소프", jp:"ソープランド" },
+    { ko:"데리헤루", jp:"デリヘル" }, { ko:"출장마사지", jp:"デリヘル" },
+    { ko:"헤루스", jp:"ヘルス" }, { ko:"토비타", jp:"飛田新地" },
+    { ko:"메이드카페", jp:"メイドカフェ" }, { ko:"파칭코", jp:"パチンコ" },
+    { ko:"러브호텔", jp:"ラブホテル" }
+  ];
+
+  // ===================== DOM 요소 =====================
+  const elQ = document.getElementById("q");
+  const elEngine = document.getElementById("engine");
+  const elCity = document.getElementById("city");
+  const elHistory = document.getElementById("historyBox");
+  const elCustomHint = document.getElementById("customHint");
+  
+  // OS 감지
+  const isAndroid = /Android/i.test(navigator.userAgent);
+  const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+  
+  // ===================== 초기화 =====================
+  function init(){
+    elCity.innerHTML = "";
+    cities.forEach(c => {
+      let opt = document.createElement("option");
+      opt.value = c.jp;
+      opt.textContent = c.ko + (c.jp ? ` (${c.jp})` : "");
+      elCity.appendChild(opt);
+    });
+    loadHistory();
+    refreshCustomHint();
+  }
+  
+  function switchTab(name, tabEl){
+    document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+    tabEl.classList.add("active");
+    document.querySelectorAll(".panel").forEach(p => p.classList.remove("show"));
+    document.getElementById(`panel-${name}`).classList.add("show");
+  }
+
+  // ===================== 검색 & 번역 로직 =====================
+  function normalize(s) { return (s||"").trim(); }
+
+  function translate(koQuery){
+    const q = normalize(koQuery);
+    if(!q) return { full:"", jpOnly:"" };
+
+    const cd = loadCustomDict();
+    if(cd[q]) return { full: `${cd[q]} ${q}`, jpOnly: cd[q] };
+
+    const exact = dict.find(x => x.ko === q);
+    if(exact) return { full: `${exact.jp} ${q}`, jpOnly: exact.jp };
+
+    for(const x of dict){
+      if(q.includes(x.ko)) return { full: `${x.jp} ${q}`, jpOnly: x.jp };
+    }
+    // 일본어는 영어도 잘 통하므로, 매칭 없으면 그냥 둠
+    return { full: q, jpOnly: q };
+  }
+
+  function quick(val){
+    elQ.value = val;
+    elQ.style.backgroundColor = "#fff5e6";
+    setTimeout(() => elQ.style.backgroundColor = "transparent", 300);
+  }
+  
+  function clearInput(){
+    elQ.value = "";
+    elQ.focus();
+  }
+
+  // ===================== 실행 (Web / App) =====================
+  function go(type){
+    const qRaw = normalize(elQ.value);
+    if(!qRaw){ alert("검색어를 입력하세요."); elQ.focus(); return; }
+
+    const tObj = translate(qRaw);
+    const cityOpt = elCity.options[elCity.selectedIndex];
+    const cityJp = cityOpt.value;
+    const isNearby = document.getElementById("chkNearby").checked;
+
+    // 검색어 조합: 일본어 키워드 우선 + 도시명
+    // 구글은 "Tokyo Ramen"보다 "東京 ラーメン"이 로컬 결과에 훨씬 유리함
+    let finalQ = tObj.full;
+    if(cityJp && !isNearby) finalQ += " " + cityJp;
+    
+    // 근처 검색: 구글지도는 위치기반이라 쿼리에 안붙여도 되지만, 명시적으로 붙이면 좋음
+    if(isNearby) {
+        // 구글지도는 검색어가 없어도 되지만, 여기선 키워드가 있으므로 그대로 둠
+        // 타베로그 등은 지역명이 없으면 현재위치 기반으로 찾기 어려울 수 있음
+    }
+
+    const encodedQ = encodeURIComponent(finalQ);
+    const engine = elEngine.value;
+    let url = "";
+
+    saveHistory(qRaw);
+
+    if(type === 'web'){
+      if(engine === 'google') url = `https://www.google.com/maps/search/?api=1&query=${encodedQ}`;
+      else if(engine === 'tabelog') url = `https://tabelog.com/rst/rstsearch?keywords=${encodedQ}`;
+      else if(engine === 'yahoo') url = `https://search.yahoo.co.jp/search?p=${encodedQ}`;
+      else if(engine === 'google_web') url = `https://www.google.com/search?q=${encodedQ}`;
+      
+      window.open(url, '_blank');
+      
+    } else {
+      // [APP 실행]
+      if(engine === 'google') {
+        if(isIOS) url = `com.google.maps://?q=${encodedQ}`;
+        else if(isAndroid) url = `geo:0,0?q=${encodedQ}`;
+        else url = `https://www.google.com/maps/search/?api=1&query=${encodedQ}`; // PC/Fallback
+      }
+      else if(engine === 'tabelog') {
+        // 타베로그 앱 스킴은 복잡하거나 막힌 경우가 많아 웹으로 유도하되, 딥링크 시도
+        // 일반적으로 웹으로 여는게 가장 안전 (앱이 한국스토어에 없을 수 있음)
+        url = `https://tabelog.com/rst/rstsearch?keywords=${encodedQ}`;
+      }
+      else {
+        // 나머지는 웹으로
+        if(engine === 'yahoo') url = `https://search.yahoo.co.jp/search?p=${encodedQ}`;
+        else url = `https://www.google.com/search?q=${encodedQ}`;
+      }
+      
+      window.location.href = url;
+    }
+  }
+
+  // ===================== 일본어만 복사 =====================
+  function copyJpOnly(){
+    const qRaw = normalize(elQ.value);
+    if(!qRaw) return;
+    const tObj = translate(qRaw);
+    const txt = tObj.jpOnly;
+    navigator.clipboard.writeText(txt).then(() => {
+      alert(`복사됨: "${txt}"`);
+    }).catch(err => {
+      prompt("복사하세요:", txt);
+    });
+  }
+
+  // ===================== 히스토리 관리 =====================
+  function loadHistory(){
+    try {
+      const h = JSON.parse(localStorage.getItem("searchHistoryJP") || "[]"); // 키 값 변경(JP)
+      renderHistory(h);
+    } catch(e){}
+  }
+  function saveHistory(k){
+    let h = JSON.parse(localStorage.getItem("searchHistoryJP") || "[]");
+    h = h.filter(x => x !== k);
+    h.unshift(k);
+    if(h.length > 8) h.pop();
+    localStorage.setItem("searchHistoryJP", JSON.stringify(h));
+    renderHistory(h);
+  }
+  function renderHistory(arr){
+    if(!arr.length) { elHistory.innerHTML = ""; return; }
+    let html = `<span style="font-size:12px; margin-right:4px;">최근:</span>`;
+    arr.forEach(k => {
+      html += `<span class="chip" onclick="quick('${k}')">${k}</span>`;
+    });
+    html += `<span class="chip" style="background:#fff; border:1px solid #ddd;" onclick="clearHistory()">🗑</span>`;
+    elHistory.innerHTML = html;
+  }
+  function clearHistory(){
+    localStorage.removeItem("searchHistoryJP");
+    renderHistory([]);
+  }
+
+  // ===================== 커스텀 단어장 =====================
+  function loadCustomDict(){
+    try { return JSON.parse(localStorage.getItem("customDictJP") || "{}"); } catch(e){ return {}; }
+  }
+  function saveCustom(){
+    const k = normalize(document.getElementById("customKo").value);
+    const j = normalize(document.getElementById("customJp").value);
+    if(!k || !j) return alert("내용을 입력하세요");
+    const d = loadCustomDict();
+    d[k] = j;
+    localStorage.setItem("customDictJP", JSON.stringify(d));
+    document.getElementById("customKo").value="";
+    document.getElementById("customJp").value="";
+    refreshCustomHint();
+    alert("저장되었습니다.");
+  }
+  function clearCustom(){
+    if(confirm("단어장을 정말 비우시겠습니까?")){
+      localStorage.removeItem("customDictJP");
+      refreshCustomHint();
+    }
+  }
+  function refreshCustomHint(){
+    const d = loadCustomDict();
+    const cnt = Object.keys(d).length;
+    elCustomHint.textContent = cnt > 0 ? `현재 ${cnt}개의 커스텀 단어가 등록됨` : "등록된 단어 없음";
+  }
+
+  init();
+</script>
+</body>
+</html>
